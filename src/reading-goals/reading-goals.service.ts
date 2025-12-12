@@ -1,0 +1,171 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma.service';
+import { CreateReadingGoalDto } from './dto/create-reading-goal.dto';
+import { UpdateReadingGoalDto } from './dto/update-reading-goal.dto';
+
+@Injectable()
+export class ReadingGoalsService {
+  constructor(private prisma: PrismaService) {}
+
+  async create(createReadingGoalDto: CreateReadingGoalDto) {
+    // Deactivate other active goals for this user
+    await this.prisma.reading_goal.updateMany({
+      where: {
+        userId: createReadingGoalDto.userId,
+        isActive: true,
+      },
+      data: {
+        isActive: false,
+      },
+    });
+
+    return this.prisma.reading_goal.create({
+      data: {
+        ...createReadingGoalDto,
+        startDate: new Date(createReadingGoalDto.startDate),
+        endDate: new Date(createReadingGoalDto.endDate),
+      },
+    });
+  }
+
+  async findAll(userId?: string) {
+    const where = userId ? { userId } : {};
+
+    return this.prisma.reading_goal.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            nickname: true,
+          },
+        },
+      },
+    });
+  }
+
+  async findCurrent(userId: string) {
+    const goal = await this.prisma.reading_goal.findFirst({
+      where: {
+        userId,
+        isActive: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!goal) {
+      return null;
+    }
+
+    // Calculate progress
+    const progress = await this.calculateProgress(goal.id, userId);
+
+    return {
+      ...goal,
+      progress,
+    };
+  }
+
+  async findOne(id: string) {
+    const goal = await this.prisma.reading_goal.findUnique({
+      where: { id },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            nickname: true,
+          },
+        },
+      },
+    });
+
+    if (!goal) {
+      throw new NotFoundException(`Reading goal with ID ${id} not found`);
+    }
+
+    return goal;
+  }
+
+  async getProgress(id: string) {
+    const goal = await this.findOne(id);
+
+    const progress = await this.calculateProgress(id, goal.userId);
+
+    return {
+      goal,
+      progress,
+    };
+  }
+
+  private async calculateProgress(goalId: string, userId: string) {
+    const goal = await this.findOne(goalId);
+
+    // Count completed books in the goal period
+    const completedBooks = await this.prisma.reading_log.count({
+      where: {
+        userId,
+        status: 'COMPLETED',
+        finishedAt: {
+          gte: goal.startDate,
+          lte: goal.endDate,
+        },
+      },
+    });
+
+    // Sum total pages read in the goal period
+    const pagesRead = await this.prisma.reading_log.aggregate({
+      where: {
+        userId,
+        status: 'COMPLETED',
+        finishedAt: {
+          gte: goal.startDate,
+          lte: goal.endDate,
+        },
+      },
+      _sum: {
+        totalPages: true,
+      },
+    });
+
+    const totalPagesRead = pagesRead._sum.totalPages || 0;
+
+    return {
+      completedBooks,
+      targetBooks: goal.targetBooks,
+      booksPercentage: Math.round((completedBooks / goal.targetBooks) * 100),
+      totalPagesRead,
+      targetPages: goal.targetPages || 0,
+      pagesPercentage: goal.targetPages
+        ? Math.round((totalPagesRead / goal.targetPages) * 100)
+        : 0,
+    };
+  }
+
+  async update(id: string, updateReadingGoalDto: UpdateReadingGoalDto) {
+    await this.findOne(id); // Check if exists
+
+    return this.prisma.reading_goal.update({
+      where: { id },
+      data: {
+        ...updateReadingGoalDto,
+        startDate: updateReadingGoalDto.startDate
+          ? new Date(updateReadingGoalDto.startDate)
+          : undefined,
+        endDate: updateReadingGoalDto.endDate
+          ? new Date(updateReadingGoalDto.endDate)
+          : undefined,
+      },
+    });
+  }
+
+  async remove(id: string) {
+    await this.findOne(id); // Check if exists
+
+    return this.prisma.reading_goal.delete({
+      where: { id },
+    });
+  }
+}

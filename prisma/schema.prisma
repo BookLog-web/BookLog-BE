@@ -1,0 +1,123 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model book {
+  id           String   @id @default(uuid()) @db.Uuid
+  isbn         String?  @db.Text
+  title        String   @db.Text
+  author       String?  @db.Text
+  publisher    String?  @db.Text
+  published_at DateTime? @db.Date
+  cover_url    String?  @db.Text
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  readingLogs  reading_log[]
+}
+
+model user {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique @db.Text
+  nickname     String?       @db.Text
+  avatar       String?       @db.Text
+  provider     String        @default("google") @db.Text  // OAuth provider: google, kakao, naver, etc.
+  providerId   String?       @db.Text  // Provider's user ID
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+
+  readingLogs      reading_log[]
+  readingGoals     reading_goal[]
+  userAchievements user_achievement[]
+
+  @@unique([provider, providerId])
+  @@map("user")
+}
+
+
+model reading_log {
+  id            String     @id @default(uuid()) @db.Uuid
+  userId        String     @db.Uuid
+  bookId        String     @db.Uuid
+
+  status        String     @default("READING") @db.Text
+  // ENUM으로 쓰고 싶으면 아래 주석 참고
+  // status: READING, COMPLETED, TO_READ, STOPPED
+
+  startedAt     DateTime?  @db.Date
+  finishedAt    DateTime?  @db.Date
+
+  currentPage   Int?       @default(0)
+  totalPages    Int?
+  totalMinutes  Int?       @default(0)
+  lastLocation  String?    @db.Text
+
+  rating        Int?
+  review        String?    @db.Text
+
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(6)
+
+  user   user   @relation(fields: [userId], references: [id])
+  book   book   @relation(fields: [bookId], references: [id])
+
+  @@map("reading_log")
+}
+
+model reading_goal {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  
+  period        String   @db.Text  // "올해", "이번 달", "다음 3개월", "직접 입력"
+  targetBooks   Int                 // 목표 책 권수
+  targetPages   Int?                // 목표 페이지 수
+  
+  startDate     DateTime @db.Date
+  endDate       DateTime @db.Date
+  
+  isActive      Boolean  @default(true)
+  
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+  
+  user   user   @relation(fields: [userId], references: [id])
+
+  @@map("reading_goal")
+}
+
+model achievement {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.Text  // "streak", "ten-books", "page-turner", "night-owl" 등
+  name        String   @db.Text          // "연속 독서", "10권 완독" 등
+  description String?  @db.Text
+  icon        String   @db.Text          // Material icon name
+  
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  
+  userAchievements user_achievement[]
+
+  @@map("achievement")
+}
+
+model user_achievement {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  achievementId  String   @db.Uuid
+  unlockedAt     DateTime @default(now()) @db.Timestamptz(6)
+  
+  user        user        @relation(fields: [userId], references: [id])
+  achievement achievement @relation(fields: [achievementId], references: [id])
+  
+  @@unique([userId, achievementId])
+  @@map("user_achievement")
+}
