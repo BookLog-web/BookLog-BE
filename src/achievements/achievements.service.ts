@@ -4,6 +4,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import type { achievement } from '@prisma/client';
 import { CreateAchievementDto } from './dto/create-achievement.dto';
 import { UnlockAchievementDto } from './dto/unlock-achievement.dto';
 
@@ -150,7 +151,7 @@ export class AchievementsService {
       },
     ];
 
-    const created: any[] = [];
+    const created: achievement[] = [];
     for (const achievement of achievements) {
       const existing = await this.prisma.achievement.findUnique({
         where: { key: achievement.key },

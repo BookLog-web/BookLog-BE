@@ -1,10 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { CreateReadingGoalDto } from './dto/create-reading-goal.dto';
 import { UpdateReadingGoalDto } from './dto/update-reading-goal.dto';
 
 @Injectable()
 export class ReadingGoalsService {
+  private readonly logger = new Logger(ReadingGoalsService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async create(createReadingGoalDto: CreateReadingGoalDto) {
@@ -103,8 +105,15 @@ export class ReadingGoalsService {
   private async calculateProgress(goalId: string, userId: string) {
     const goal = await this.findOne(goalId);
 
+    this.logger.debug(
+      `Calculating progress goalId=${goalId} userId=${userId} startDate=${goal.startDate} endDate=${goal.endDate} targetBooks=${goal.targetBooks}`,
+    );
+
     // Count completed books in the goal period
-    const completedBooks = await this.prisma.reading_log.count({
+    // A book is considered completed in the period if:
+    // 1. It has finishedAt within the period, OR
+    // 2. It's COMPLETED status and startedAt is within the period (fallback for missing finishedAt)
+    const completedBooksWithFinishedAt = await this.prisma.reading_log.count({
       where: {
         userId,
         status: 'COMPLETED',
@@ -115,8 +124,53 @@ export class ReadingGoalsService {
       },
     });
 
+    // Also count books that are COMPLETED but might not have finishedAt set,
+    // but have startedAt in the period
+    const completedBooksWithStartedAt = await this.prisma.reading_log.count({
+      where: {
+        userId,
+        status: 'COMPLETED',
+        finishedAt: null,
+        startedAt: {
+          gte: goal.startDate,
+          lte: goal.endDate,
+        },
+      },
+    });
+
+    const completedBooks = completedBooksWithFinishedAt + completedBooksWithStartedAt;
+
+    this.logger.debug(`Completed books with finishedAt: ${completedBooksWithFinishedAt}`);
+    this.logger.debug(`Completed books with startedAt only: ${completedBooksWithStartedAt}`);
+    this.logger.debug(`Total completed books in period: ${completedBooks}`);
+
+    // Get all completed books for debugging
+    const allCompletedBooks = await this.prisma.reading_log.findMany({
+      where: {
+        userId,
+        status: 'COMPLETED',
+      },
+      select: {
+        id: true,
+        startedAt: true,
+        finishedAt: true,
+        book: {
+          select: {
+            title: true,
+          },
+        },
+      },
+      orderBy: {
+        finishedAt: 'desc',
+      },
+    });
+
+    this.logger.debug(
+      `All completed books: ${JSON.stringify(allCompletedBooks)}`,
+    );
+
     // Sum total pages read in the goal period
-    const pagesRead = await this.prisma.reading_log.aggregate({
+    const pagesReadWithFinishedAt = await this.prisma.reading_log.aggregate({
       where: {
         userId,
         status: 'COMPLETED',
@@ -130,18 +184,43 @@ export class ReadingGoalsService {
       },
     });
 
-    const totalPagesRead = pagesRead._sum.totalPages || 0;
+    const pagesReadWithStartedAt = await this.prisma.reading_log.aggregate({
+      where: {
+        userId,
+        status: 'COMPLETED',
+        finishedAt: null,
+        startedAt: {
+          gte: goal.startDate,
+          lte: goal.endDate,
+        },
+      },
+      _sum: {
+        totalPages: true,
+      },
+    });
 
-    return {
+    const totalPagesRead = 
+      (pagesReadWithFinishedAt._sum.totalPages || 0) + 
+      (pagesReadWithStartedAt._sum.totalPages || 0);
+
+    const progress = {
       completedBooks,
       targetBooks: goal.targetBooks,
-      booksPercentage: Math.round((completedBooks / goal.targetBooks) * 100),
+      booksPercentage:
+        goal.targetBooks && goal.targetBooks > 0
+          ? Math.round((completedBooks / goal.targetBooks) * 100)
+          : 0,
       totalPagesRead,
       targetPages: goal.targetPages || 0,
-      pagesPercentage: goal.targetPages
-        ? Math.round((totalPagesRead / goal.targetPages) * 100)
-        : 0,
+      pagesPercentage:
+        goal.targetPages && goal.targetPages > 0
+          ? Math.round((totalPagesRead / goal.targetPages) * 100)
+          : 0,
     };
+
+    this.logger.log(`Final progress: ${JSON.stringify(progress)}`);
+
+    return progress;
   }
 
   async update(id: string, updateReadingGoalDto: UpdateReadingGoalDto) {

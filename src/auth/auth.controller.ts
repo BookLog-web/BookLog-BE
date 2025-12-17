@@ -3,6 +3,7 @@ import { AuthGuard } from '@nestjs/passport';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { ConfigService } from '@nestjs/config';
+import type { user as PrismaUser } from '@prisma/client';
 
 @Controller('auth')
 export class AuthController {
@@ -22,7 +23,7 @@ export class AuthController {
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
   async googleCallback(@Req() req: Request, @Res() res: Response) {
-    const user = req.user as any;
+    const user = req.user as PrismaUser;
 
     // JWT 토큰 생성
     const { accessToken } = await this.authService.generateJwtToken(user.id);
@@ -38,6 +39,6 @@ export class AuthController {
   @Get('me')
   @UseGuards(AuthGuard('jwt'))
   async getProfile(@Req() req: Request) {
-    return req.user;
+    return req.user as PrismaUser;
   }
 }

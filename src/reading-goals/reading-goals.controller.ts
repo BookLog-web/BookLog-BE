@@ -7,12 +7,15 @@ import {
   Param,
   Delete,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ReadingGoalsService } from './reading-goals.service';
 import { CreateReadingGoalDto } from './dto/create-reading-goal.dto';
 import { UpdateReadingGoalDto } from './dto/update-reading-goal.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('reading-goals')
+@UseGuards(JwtAuthGuard)
 export class ReadingGoalsController {
   constructor(private readonly readingGoalsService: ReadingGoalsService) {}
 

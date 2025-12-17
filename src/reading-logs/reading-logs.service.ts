@@ -1,13 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { CreateReadingLogDto } from './dto/create-reading-log.dto';
 import { UpdateReadingLogDto } from './dto/update-reading-log.dto';
 import { QueryReadingLogDto } from './dto/query-reading-log.dto';
 import { UpdateProgressDto } from './dto/update-progress.dto';
 import { FinishReadingDto } from './dto/finish-reading.dto';
+import type { Prisma } from '@prisma/client';
 
 @Injectable()
 export class ReadingLogsService {
+  private readonly logger = new Logger(ReadingLogsService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async create(createReadingLogDto: CreateReadingLogDto) {
@@ -35,7 +38,7 @@ export class ReadingLogsService {
     const { userId, status, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.reading_logWhereInput = {};
 
     if (userId) {
       where.userId = userId;
@@ -160,11 +163,39 @@ export class ReadingLogsService {
   }
 
   async update(id: string, updateReadingLogDto: UpdateReadingLogDto) {
-    await this.findOne(id); // Check if exists
+    const existingLog = await this.findOne(id); // Check if exists
 
-    return this.prisma.reading_log.update({
+    this.logger.debug('Updating reading log', {
+      logId: id,
+      currentStatus: existingLog.status,
+      newStatus: updateReadingLogDto.status,
+      currentFinishedAt: existingLog.finishedAt,
+    });
+
+    // 상태가 COMPLETED로 변경되면서 finishedAt이 설정되지 않은 경우, 자동으로 현재 시간 설정
+    const updateData: Prisma.reading_logUpdateInput = { ...updateReadingLogDto };
+    
+    if (
+      updateReadingLogDto.status === 'COMPLETED' && 
+      !updateReadingLogDto.finishedAt &&
+      existingLog.status !== 'COMPLETED'
+    ) {
+      updateData.finishedAt = new Date();
+      this.logger.log(`Auto-setting finishedAt: ${updateData.finishedAt}`);
+    }
+
+    // 상태가 READING으로 변경되면서 startedAt이 설정되지 않은 경우, 자동으로 현재 시간 설정
+    if (
+      updateReadingLogDto.status === 'READING' && 
+      !existingLog.startedAt
+    ) {
+      updateData.startedAt = new Date();
+      this.logger.log(`Auto-setting startedAt: ${updateData.startedAt}`);
+    }
+
+    const result = await this.prisma.reading_log.update({
       where: { id },
-      data: updateReadingLogDto,
+      data: updateData,
       include: {
         book: true,
         user: {
@@ -176,6 +207,12 @@ export class ReadingLogsService {
         },
       },
     });
+
+    this.logger.log(
+      `Updated successfully id=${result.id} status=${result.status} finishedAt=${result.finishedAt} bookTitle=${result.book.title}`,
+    );
+
+    return result;
   }
 
   async updateProgress(id: string, updateProgressDto: UpdateProgressDto) {

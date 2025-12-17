@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ReadingLogsService } from './reading-logs.service';
 import { CreateReadingLogDto } from './dto/create-reading-log.dto';
@@ -14,8 +15,10 @@ import { UpdateReadingLogDto } from './dto/update-reading-log.dto';
 import { QueryReadingLogDto } from './dto/query-reading-log.dto';
 import { UpdateProgressDto } from './dto/update-progress.dto';
 import { FinishReadingDto } from './dto/finish-reading.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('reading-logs')
+@UseGuards(JwtAuthGuard)
 export class ReadingLogsController {
   constructor(private readonly readingLogsService: ReadingLogsService) {}
 

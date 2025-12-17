@@ -5,12 +5,16 @@ import {
   Body,
   Param,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { AchievementsService } from './achievements.service';
 import { CreateAchievementDto } from './dto/create-achievement.dto';
 import { UnlockAchievementDto } from './dto/unlock-achievement.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('achievements')
+@UseGuards(JwtAuthGuard)
 export class AchievementsController {
   constructor(private readonly achievementsService: AchievementsService) {}
 
@@ -19,6 +23,7 @@ export class AchievementsController {
     return this.achievementsService.create(createAchievementDto);
   }
 
+  @Public()
   @Post('seed')
   seed() {
     return this.achievementsService.seed();
