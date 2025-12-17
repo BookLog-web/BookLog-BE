@@ -165,13 +165,6 @@ export class ReadingLogsService {
   async update(id: string, updateReadingLogDto: UpdateReadingLogDto) {
     const existingLog = await this.findOne(id); // Check if exists
 
-    this.logger.debug('Updating reading log', {
-      logId: id,
-      currentStatus: existingLog.status,
-      newStatus: updateReadingLogDto.status,
-      currentFinishedAt: existingLog.finishedAt,
-    });
-
     // 상태가 COMPLETED로 변경되면서 finishedAt이 설정되지 않은 경우, 자동으로 현재 시간 설정
     const updateData: Prisma.reading_logUpdateInput = { ...updateReadingLogDto };
     
@@ -181,7 +174,6 @@ export class ReadingLogsService {
       existingLog.status !== 'COMPLETED'
     ) {
       updateData.finishedAt = new Date();
-      this.logger.log(`Auto-setting finishedAt: ${updateData.finishedAt}`);
     }
 
     // 상태가 READING으로 변경되면서 startedAt이 설정되지 않은 경우, 자동으로 현재 시간 설정
@@ -190,10 +182,9 @@ export class ReadingLogsService {
       !existingLog.startedAt
     ) {
       updateData.startedAt = new Date();
-      this.logger.log(`Auto-setting startedAt: ${updateData.startedAt}`);
     }
 
-    const result = await this.prisma.reading_log.update({
+    return this.prisma.reading_log.update({
       where: { id },
       data: updateData,
       include: {
@@ -207,12 +198,6 @@ export class ReadingLogsService {
         },
       },
     });
-
-    this.logger.log(
-      `Updated successfully id=${result.id} status=${result.status} finishedAt=${result.finishedAt} bookTitle=${result.book.title}`,
-    );
-
-    return result;
   }
 
   async updateProgress(id: string, updateProgressDto: UpdateProgressDto) {

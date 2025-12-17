@@ -42,8 +42,6 @@ export class BooksService {
       items: NaverBookItem[];
     };
 
-    this.logger.debug(`NAVER SEARCH request: ${JSON.stringify(searchBookDto)}`);
-
     const { query, display = 20, start = 1 } = searchBookDto;
 
     const clientId = this.config.get<string>('NAVER_CLIENT_ID');
@@ -57,7 +55,6 @@ export class BooksService {
     const url = `https://openapi.naver.com/v1/search/book.json?query=${encodeURIComponent(
       query,
     )}&display=${display}&start=${start}`;
-    this.logger.debug(`NAVER SEARCH calling: ${url}`);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
@@ -80,11 +77,6 @@ export class BooksService {
       }
 
       const data = (await response.json()) as NaverSearchResponse;
-      this.logger.log(
-        `NAVER SEARCH success total=${data.total} count=${
-          data.items?.length || 0
-        }`,
-      );
 
       return {
         total: data.total,
@@ -131,11 +123,9 @@ export class BooksService {
         
         // Invalid Date 체크
         if (isNaN(publishedDate.getTime())) {
-          this.logger.warn(`Invalid date format: ${dateStr}`);
           publishedDate = null;
         }
       } catch (error) {
-        this.logger.warn(`Failed to parse date: ${createBookDto.published_at}`);
         publishedDate = null;
       }
     }

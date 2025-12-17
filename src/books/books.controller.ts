@@ -28,9 +28,6 @@ export class BooksController {
   @Public()
   @Get('search')
   searchNaver(@Query() searchBookDto: SearchBookDto) {
-    this.logger.debug(
-      `Search endpoint called with: ${JSON.stringify(searchBookDto)}`,
-    );
     return this.booksService.searchNaver(searchBookDto);
   }
 

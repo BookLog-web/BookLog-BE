@@ -105,10 +105,6 @@ export class ReadingGoalsService {
   private async calculateProgress(goalId: string, userId: string) {
     const goal = await this.findOne(goalId);
 
-    this.logger.debug(
-      `Calculating progress goalId=${goalId} userId=${userId} startDate=${goal.startDate} endDate=${goal.endDate} targetBooks=${goal.targetBooks}`,
-    );
-
     // Count completed books in the goal period
     // A book is considered completed in the period if:
     // 1. It has finishedAt within the period, OR
@@ -139,35 +135,6 @@ export class ReadingGoalsService {
     });
 
     const completedBooks = completedBooksWithFinishedAt + completedBooksWithStartedAt;
-
-    this.logger.debug(`Completed books with finishedAt: ${completedBooksWithFinishedAt}`);
-    this.logger.debug(`Completed books with startedAt only: ${completedBooksWithStartedAt}`);
-    this.logger.debug(`Total completed books in period: ${completedBooks}`);
-
-    // Get all completed books for debugging
-    const allCompletedBooks = await this.prisma.reading_log.findMany({
-      where: {
-        userId,
-        status: 'COMPLETED',
-      },
-      select: {
-        id: true,
-        startedAt: true,
-        finishedAt: true,
-        book: {
-          select: {
-            title: true,
-          },
-        },
-      },
-      orderBy: {
-        finishedAt: 'desc',
-      },
-    });
-
-    this.logger.debug(
-      `All completed books: ${JSON.stringify(allCompletedBooks)}`,
-    );
 
     // Sum total pages read in the goal period
     const pagesReadWithFinishedAt = await this.prisma.reading_log.aggregate({
@@ -217,8 +184,6 @@ export class ReadingGoalsService {
           ? Math.round((totalPagesRead / goal.targetPages) * 100)
           : 0,
     };
-
-    this.logger.log(`Final progress: ${JSON.stringify(progress)}`);
 
     return progress;
   }
